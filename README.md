@@ -1,97 +1,108 @@
-# RedVecina — Plataforma Hiperlocal de Resiliencia Barrial
-> **Hackathon UTP – El Comercio** | Lima & Huancayo
+# AyudaPE
 
-RedVecina es una aplicación móvil hiperlocal, **Offline-First**, diseñada para operar tanto en condiciones normales como ante colapsos de infraestructura (sismos, huaicos o cortes de internet), garantizando acceso inmediato al mapa y al SOS sin pedir registro ni conexión.
+Plataforma hiperlocal **Offline-First** para economía vecinal (oficios y productos), cadena de favores sin dinero, alertas SOS con privacidad por diseño, copiloto IA con triaje de primeros auxilios y juntas vecinales.
 
----
-
-## 1. Principio Honesto: Protocolo de Confirmación P2P Bilateral (Sin Cuenta)
-
-Ninguna pantalla afirma más de lo que sabe. No se declara una entrega como "entregado" si solo lo afirmó una persona. Se utiliza un protocolo criptográfico bilateral entre dispositivos:
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Solicitante as Vecino Solicitante (Dispositivo A)
-    actor Voluntario as Vecino Voluntario (Dispositivo B)
-    participant Protocolo as WebCrypto & HMAC-SHA256
-    participant Sync as Cola Offline / API /api/v1/sync
-
-    Solicitante->>Protocolo: 1. Publica necesidad (ej. 5 bidones de agua)
-    Voluntario->>Protocolo: 2. Toca "Quiero ayudar" (Se crea compromiso + secreto P2P)
-    Protocolo-->>Solicitante: 3. Código 4 dígitos = HMAC(secreto, commitment_id, epoch24h)
-    Note over Solicitante,Voluntario: Entrega física en el barrio
-    Solicitante->>Voluntario: 4. Muestra verbalmente/en pantalla el código de 4 dígitos
-    Voluntario->>Protocolo: 5. Escribe código y pulsa "Ya entregué"
-    Solicitante->>Protocolo: 6. Pulsa "Ya recibí"
-    Protocolo->>Sync: 7. Ambos dispositivos confirman con claves distintas -> "Confirmado por ambos"
-```
-
-### Reglas Anti-Abuso Implementadas
-1. **Identidad Criptográfica de Dispositivo:** Generada en `WebCrypto` (`crypto.subtle`) sin solicitar nombre, teléfono ni correo.
-2. **Diferenciación Estricta:** Un dispositivo no puede confirmarse a sí mismo (`requester_device_id !== helper_device_id`).
-3. **Control de Fuerza Bruta:** Máximo 5 intentos fallidos de código por compromiso; al 5to intento se bloquea preventivamente por 15 minutos.
-4. **Rotación Determinista:** El código de 4 dígitos rota automáticamente cada 24 horas.
-5. **Independencia Métricas:** El conteo de la dona circular refleja los compromisos vecinales; la insignia *"Confirmado por ambos"* refleja la verificación criptográfica bilateral.
+> Proyecto desarrollado para la **Hackathon UTP – El Comercio** (Lima & Huancayo).  
+> **Estado:** Pausado / listo para continuar (`handoff` técnico completo).
 
 ---
 
-## 2. Verificación Opcional con DNI (Ley N° 29733)
+## Arranque rápido (sin base de datos)
 
-- **100% Voluntaria:** Nunca bloquea el uso de la app, el botón SOS ni la consulta del mapa.
-- **Privacidad Absoluta:** El DNI completo **nunca se almacena en texto plano ni se expone a otros vecinos**. Solo se guarda un hash irreversible `SHA-256(DNI + SALT)`.
-- **Proveedor Desacoplado (`DniProvider`):** Arquitectura con adaptadores intercambiables (`apis.net.pe`, `apiperu.dev` o `mock`). El token vive exclusivamente en variables de entorno del servidor.
-- **Insignia Comunitaria:** Otorga el distintivo *"Vecino verificado"* con la aclaración: *"Sus datos de DNI fueron validados. No incluye verificación facial"*.
-- *Nota de mejora futura:* Arquitectura preparada para verificación biométrica facial (selfie en vivo + foto de DNI).
-
----
-
-## 3. Variables de Entorno
-
-Crear un archivo `.env` o `.env.local` en la raíz del proyecto:
-
-```env
-# Puerto y Entorno
-PORT=3000
-NODE_ENV=development
-
-# Base de Datos PostgreSQL (Local o Supabase Cloud)
-DATABASE_URL=postgresql://postgres:postgres@localhost:5432/redvecina
-DB_POOL_MAX=10
-
-# Proveedor de DNI (apis.net.pe / apiperu.dev)
-DNI_PROVIDER_API_KEY=tu_token_aqui
-DNI_SALT=redvecina_secure_dni_salt_2026
-```
-
----
-
-## 4. Cómo Ejecutar
+La aplicación funciona en un dispositivo sin configurar Supabase, PostgreSQL ni claves de IA:
 
 ```bash
 # 1. Instalar dependencias
 npm install
 
-# 2. Iniciar servidor de desarrollo Next.js
+# 2. (Opcional) Copiar plantilla de entorno
+cp .env.example .env.local
+
+# 3. Iniciar en desarrollo
 npm run dev
+```
 
-# 3. Ejecutar suite de pruebas (29 archivos, 327 pruebas)
-node --single-threaded ./node_modules/vitest/vitest.mjs run
+Abre `http://localhost:3000`.  
+Funciona sin base de datos remota porque usa **IndexedDB (`Dexie.js`)**, datos semilla locales en `src/lib/initial-data.ts` y un motor de **IA heurística determinista** en el navegador.
 
-# 4. Verificación de TypeScript
-npx tsc --noEmit
+---
+
+## Qué funciona sin nube vs. qué necesita nube
+
+| Capacidad | Sin nube (Local / Offline) | Con Supabase + PostgreSQL | Con Gemini API |
+| :--- | :--- | :--- | :--- |
+| Mapa, oficios, productos y favores | Funciona completo en el dispositivo (IndexedDB + `localStorage`) | Persiste en BD y sincroniza entre vecinos | — |
+| Alertas SOS, baliza Morse (880 Hz) y modo 72h | Funciona completo en el dispositivo | Difusión Realtime por WebSocket entre dispositivos | — |
+| Copiloto IA y clasificación de avisos | Funciona con RAG local sobre IndexedDB y lexicón NLP (`<15ms`) | Enriquece contexto con datos del sector en PostgreSQL | Respuestas generativas más ricas |
+| Verificación de DNI | Modo `mock-token` local | Igual, usando hash SHA-256 + sal | — |
+
+---
+
+## Recrear la base de datos (Supabase o PostgreSQL local)
+
+1. Crea un proyecto en Supabase (o levanta un PostgreSQL 15+ local).
+2. Configura `DATABASE_URL` en `.env.local` (para Supabase Realtime agrega también `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_ANON_KEY`).
+3. Ejecuta las migraciones SQL en orden sobre la base de datos:
+   1. `src/database/migrations/001_initial_enterprise_schema.sql`
+   2. `src/database/migrations/002_functions_and_triggers.sql`
+   3. *(Opcional)* `src/database/seeds/003_seed_lima_sector4.sql`
+   - Alternativa con Drizzle ORM: `npm run db:push` (usa `src/server/db/schema.ts`).
+
+---
+
+## Mapa de carpetas
+
+```text
+├── docs/                  # Manual de usuario, arquitectura, contratos y especificaciones
+├── public/                # Iconos, SVG, Lottie (loading.json), manifest.json y sw.js
+├── src/
+│   ├── app/               # Páginas Next.js App Router y endpoints REST (/api/v1/*)
+│   ├── components/        # UI modular (mapa, directorio, muro solidario, SOS, IA, juntas)
+│   ├── database/          # Migraciones SQL y seeds iniciales
+│   ├── lib/
+│   │   ├── ai/            # Orquestador IA 3 niveles, Copiloto RAG y base de triaje
+│   │   ├── mesh/          # Adaptador P2P / Bluetooth / BroadcastChannel
+│   │   ├── offline/       # Dexie.js (RedVecinaLocalDB) + cola Outbox + SyncManager
+│   │   ├── realtime/      # Canal Supabase Realtime (se desactiva si no hay credenciales)
+│   │   └── safety/        # Baliza acústica Morse SOS (880 Hz vía Web Audio API)
+│   ├── server/            # Drizzle ORM, casos de uso, adaptador DNI y estado en memoria
+│   └── shared/            # Esquemas Zod y contratos TypeScript compartidos
+├── tests/                 # Suite Vitest (unitarios, integración PGlite, E2E)
+└── .env.example           # Plantilla de variables opcionales
 ```
 
 ---
 
-## 5. Endpoints REST (`/api/v1`)
+## Comandos principales
 
-| Endpoint | Método | Descripción |
-| :--- | :---: | :--- |
-| `/api/v1/devices` | `POST` | Registra clave pública de dispositivo anónimo. |
-| `/api/v1/needs` | `GET` / `POST` | Publica y consulta necesidades con ubicación aproximada (difuminado 50m). |
-| `/api/v1/commitments` | `POST` | Crea compromiso solidario y secreto compartido P2P. |
-| `/api/v1/commitments/:id/deliver` | `POST` | Valida código HMAC de 4 dígitos y registra entrega por el voluntario. |
-| `/api/v1/commitments/:id/receive` | `POST` | Registra recepción por el solicitante; confirma si ambos validaron. |
-| `/api/v1/sync` | `POST` | Sincronización offline en lote con deduplicación e idempotencia. |
-| `/api/v1/identity/verify-dni` | `POST` | Validación con cotejo de padrón oficial y hasheo irreversible. |
+```bash
+npm run dev        # Servidor de desarrollo
+npm run build      # Build de producción Next.js
+npm run typecheck  # Verificación de tipos TypeScript
+npm test           # Suite de pruebas con Vitest
+```
+
+---
+
+## Decisiones clave de arquitectura
+
+- **Offline-First con Outbox idempotente:** Toda escritura se guarda primero en IndexedDB y se encola en `outbox` con un `client_mutation_id` (UUID v4) para evitar duplicados al sincronizar.
+- **IA híbrida en 3 niveles:** Gemini Cloud (desactivable con `NEXT_PUBLIC_PAUSE_CLOUD_AI=true`) → Copiloto RAG local sobre IndexedDB → Motor heurístico NLP determinista con distancia de Levenshtein.
+- **Privacidad por diseño (Ley N° 29733):** En `SOS_VULNERABLE`, las coordenadas públicas se difuminan en un anillo de 35 m–49 m y los datos sensibles (dirección exacta, teléfono, notas médicas) se aíslan en `post_sensitive_pii` con auditoría en `pii_access_audit_log`.
+- **Identidad progresiva:** Acceso inmediato sin login obligatorio; verificación voluntaria de DNI mediante adaptador `IDniProvider` guardando únicamente `SHA-256(DNI + SALT)` y máscara `****1234` (listo para integrar convenio PIDE/RENIEC).
+
+---
+
+## Próximos pasos sugeridos (aprendizajes de la hackatón)
+
+1. **Mayor impacto visual en SOS:** Añadir alerta visual a pantalla completa (parpadeo rojo de alto contraste y sirena opcional) al activar una emergencia.
+2. **Flujo biométrico simulado (Sandbox):** Mostrar una vista previa interactiva de verificación facial simulada mientras se gestiona un convenio oficial PIDE/RENIEC.
+3. **Donaciones dentro de Favores Solidarios:** Ampliar la sección de recursos de `FavorCard` para soportar aportes/donaciones además de compromisos vecinales.
+4. **Enfoque de demo:** En presentaciones cortas, destacar 2 flujos estrella (ej. SOS + Copiloto offline) y diferenciar explícitamente la red comunitaria P2P del SOS nativo de Android.
+
+---
+
+## Documentación y demo
+
+- Documentación detallada en [`docs/`](./docs/MANUAL_DE_USUARIO.md) ([arquitectura](./docs/arquitectura.md), [contratos](./docs/especificacion-contratos.md), [especificación funcional](./docs/especificacion-funcional.md)).
+- Demo previa en Vercel: https://hackaton-rho-six.vercel.app *(puede encontrarse sin base de datos remota activa tras el cierre de la hackatón)*.
